@@ -1,0 +1,12 @@
+[project]
+name = "aesora"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "dotenv>=0.9.9",
+    "fastapi[latest]>=0.165.0",
+    "pydantic-settings>=2.16.3",
+]
