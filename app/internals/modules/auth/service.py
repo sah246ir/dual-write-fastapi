@@ -12,7 +12,6 @@ from app.internals.services.google_oauth import (
 )
 
 from .exceptions import MissingRefreshTokenError
-from .schema import ConnectionStatus
 from .utils import hash_token
 
 
@@ -40,12 +39,6 @@ async def save_google_account(
     return account
 
 
-async def get_connected_account(session: AsyncSession) -> GoogleAccount | None:
-    return await session.scalar(
-        select(GoogleAccount).order_by(GoogleAccount.updated_at.desc()).limit(1)
-    )
-
-
 async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
     token = secrets.token_urlsafe(32)
     account.api_token_hash = hash_token(token)
@@ -70,14 +63,3 @@ async def get_access_token(session: AsyncSession, account: GoogleAccount) -> str
         account.refresh_token = tokens.refresh_token
     await session.commit()
     return account.access_token
-
-
-def to_connection_status(account: GoogleAccount | None) -> ConnectionStatus:
-    if account is None:
-        return ConnectionStatus(connected=False)
-    return ConnectionStatus(
-        connected=True,
-        email=account.email,
-        scope=account.scope,
-        connected_at=account.created_at,
-    )

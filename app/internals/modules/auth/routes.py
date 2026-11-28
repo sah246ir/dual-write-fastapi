@@ -4,15 +4,11 @@ from fastapi import APIRouter, Cookie, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.internals.database import SessionDep
+from app.internals.middlewares.api_auth import CurrentAccountDep
 from app.internals.services.google_oauth import GoogleOAuthService
 
 from .schema import ConnectionStatus, LoginResponse
-from .service import (
-    get_connected_account,
-    issue_api_token,
-    save_google_account,
-    to_connection_status,
-)
+from .service import issue_api_token, save_google_account
 
 router = APIRouter(
     prefix="/auth/google",
@@ -56,5 +52,10 @@ async def callback(
 
 
 @router.get("/status", response_model=ConnectionStatus)
-async def connection_status(session: SessionDep):
-    return to_connection_status(await get_connected_account(session))
+async def connection_status(account: CurrentAccountDep):
+    return ConnectionStatus(
+        connected=True,
+        email=account.email,
+        scope=account.scope,
+        connected_at=account.created_at,
+    )
