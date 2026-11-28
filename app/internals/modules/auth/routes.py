@@ -1,10 +1,21 @@
 import secrets
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Cookie, HTTPException, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.internals.database import get_session
 from app.internals.services.google_oauth import GoogleOAuthService
+
+from .schema import ConnectionStatus
+from .service import (
+    MissingRefreshTokenError,
+    get_connected_account,
+    save_google_account,
+    to_connection_status,
+)
 
 router = APIRouter(
     prefix="/auth/google",
@@ -15,6 +26,8 @@ STATE_COOKIE = "google_oauth_state"
 
 oauth = GoogleOAuthService()
 
+Session = Annotated[AsyncSession, Depends(get_session)]
+
 
 @router.get("/login")
 def login():
@@ -24,8 +37,10 @@ def login():
     return response
 
 
-@router.get("/callback")
+@router.get("/callback", response_model=ConnectionStatus)
 async def callback(
+    session: Session,
+    response: Response,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -44,6 +59,15 @@ async def callback(
     except httpx.RequestError:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach Google")
 
-    response = JSONResponse({"connected": True, "email": user.email, "scope": tokens.scope})
+    try:
+        account = await save_google_account(session, tokens, user)
+    except MissingRefreshTokenError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Google did not return a refresh token")
+
     response.delete_cookie(STATE_COOKIE)
-    return response
+    return to_connection_status(account)
+
+
+@router.get("/status", response_model=ConnectionStatus)
+async def connection_status(session: Session):
+    return to_connection_status(await get_connected_account(session))
