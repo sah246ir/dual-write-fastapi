@@ -54,6 +54,7 @@ class GoogleEvent(GoogleModel):
 
 class GoogleEventList(GoogleModel):
     items: list[GoogleEvent] = []
+    time_zone: str | None = None
     next_page_token: str | None = None
     next_sync_token: str | None = None
 
