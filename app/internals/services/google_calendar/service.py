@@ -14,12 +14,9 @@ GOOGLE_CALENDAR_URL = "https://www.googleapis.com/calendar/v3"
 class GoogleCalendarService:
     def __init__(self, access_token: str, calendar_id: str = "primary", timeout: float = 10.0):
         self.calendar_id = calendar_id
+        self.events_url = f"{GOOGLE_CALENDAR_URL}/calendars/{calendar_id}/events"
         self.headers = {"Authorization": f"Bearer {access_token}"}
         self.timeout = timeout
-
-    @property
-    def events_url(self) -> str:
-        return f"{GOOGLE_CALENDAR_URL}/calendars/{self.calendar_id}/events"
 
     async def create_event(self, event: GoogleEventCreate) -> GoogleEvent:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
