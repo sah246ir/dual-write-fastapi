@@ -1,29 +1,7 @@
-from datetime import UTC, date, datetime, time
-from enum import StrEnum
-from typing import Self
+from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, model_validator
-
-
-class Frequency(StrEnum):
-    daily = "daily"
-    weekly = "weekly"
-    monthly = "monthly"
-    yearly = "yearly"
-
-
-class Recurrence(BaseModel):
-    frequency: Frequency
-    interval: int = Field(default=1, ge=1)
-    until: date | None = None
-    count: int | None = Field(default=None, ge=1)
-
-    @model_validator(mode="after")
-    def check_end(self) -> Self:
-        if self.until and self.count:
-            raise ValueError("Set either `until` or `count`, not both")
-        return self
+from .schema import Frequency, Recurrence
 
 
 def to_rrule(recurrence: Recurrence, timezone: str) -> list[str]:

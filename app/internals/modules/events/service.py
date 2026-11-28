@@ -16,8 +16,8 @@ from app.internals.services.google_calendar import (
 )
 
 from .exceptions import EventNotFoundError, InvalidEventError
-from .recurrence import to_rrule
 from .schema import EventCreate, EventUpdate
+from .utils import to_rrule
 
 logger = logging.getLogger(__name__)
 

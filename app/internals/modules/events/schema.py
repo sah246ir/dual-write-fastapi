@@ -1,5 +1,6 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from enum import StrEnum
 from typing import Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -7,7 +8,25 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.internals.models import SyncStatus
 
-from .recurrence import Recurrence, from_rrule
+
+class Frequency(StrEnum):
+    daily = "daily"
+    weekly = "weekly"
+    monthly = "monthly"
+    yearly = "yearly"
+
+
+class Recurrence(BaseModel):
+    frequency: Frequency
+    interval: int = Field(default=1, ge=1)
+    until: date | None = None
+    count: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def check_end(self) -> Self:
+        if self.until and self.count:
+            raise ValueError("Set either `until` or `count`, not both")
+        return self
 
 
 def validate_timezone(value: str) -> str:
@@ -82,6 +101,8 @@ class EventResponse(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def parse_recurrence(cls, data):
+        from .utils import from_rrule
+
         if hasattr(data, "recurrence"):
             data = {name: getattr(data, name) for name in cls.model_fields}
             data["recurrence"] = from_rrule(data["recurrence"], data["timezone"])
