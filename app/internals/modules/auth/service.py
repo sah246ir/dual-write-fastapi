@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.models import GoogleAccount
+from app.internals.modules.webhooks.utils import channel_token
 from app.internals.services.google_calendar import GoogleCalendarService
 from app.internals.services.google_oauth import (
     GoogleOAuthService,
@@ -55,7 +56,10 @@ async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -
         except httpx.HTTPError:
             logger.warning("Could not stop old watch channel %s", account.watch_channel_id)
 
-    channel = await calendar.watch_events(str(uuid.uuid4()), webhook_url=settings.google_calendar_webhook)
+    channel_id = str(uuid.uuid4())
+    channel = await calendar.watch_events(
+        channel_id, webhook_url=settings.google_calendar_webhook, token=channel_token(channel_id)
+    )
     account.watch_channel_id = channel.id
     account.watch_resource_id = channel.resource_id
     account.watch_expires_at = (
