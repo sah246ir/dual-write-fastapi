@@ -1,9 +1,13 @@
 import hmac
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
 from app.internals.database import SessionDep
+from app.internals.middlewares.api_auth import CurrentAccountDep
+from app.internals.modules.auth.service import subscribe_to_calendar
 
+from .schema import SubscriptionResponse
 from .service import get_account_by_channel, sync_account
 from .utils import channel_token
 
@@ -33,3 +37,20 @@ async def google_webhook(
         return
 
     background_tasks.add_task(sync_account, account.id)
+
+
+@router.post("/google-calendar/subscribe", response_model=SubscriptionResponse)
+async def subscribe(session: SessionDep, account: CurrentAccountDep):
+    if (
+        account.watch_channel_id
+        and account.watch_expires_at
+        and account.watch_expires_at > datetime.now(UTC)
+    ):
+        return SubscriptionResponse(
+            channel_id=account.watch_channel_id,
+            expires_at=account.watch_expires_at,
+            warning=f"Already subscribed. Current channel expires at {account.watch_expires_at.isoformat()}",
+        )
+
+    channel = await subscribe_to_calendar(session, account)
+    return SubscriptionResponse(channel_id=channel.id, expires_at=account.watch_expires_at)
