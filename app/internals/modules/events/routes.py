@@ -15,17 +15,6 @@ router = APIRouter(
     dependencies=[Depends(require_auth)],
 )
 
-webhook_router = APIRouter(
-    prefix="/events",
-    tags=["events"]
-)
-
-
-@webhook_router.post("/webhook", status_code=status.HTTP_204_NO_CONTENT)
-async def google_webhook():
-    pass
-
-
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 async def create_event(data: EventCreate, session: SessionDep, calendar: GoogleCalendarDep):
     return await service.create_event(session, calendar, data)

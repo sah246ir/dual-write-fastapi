@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .internals.exceptions import register_exception_handlers
 from .internals.modules.auth.routes import router as authRouter
 from .internals.modules.events.routes import router as eventsRouter
-from .internals.modules.events.routes import webhook_router as eventsWebhookRouter
+from .internals.modules.webhooks.routes import router as webhooksRouter
 
 app = FastAPI()
 
@@ -17,7 +17,7 @@ app.add_middleware(
 register_exception_handlers(app)
 app.include_router(router=authRouter)
 app.include_router(router=eventsRouter)
-app.include_router(router=eventsWebhookRouter)
+app.include_router(router=webhooksRouter)
 
 @app.get("/")
 def read_root():
