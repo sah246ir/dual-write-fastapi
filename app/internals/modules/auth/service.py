@@ -1,18 +1,25 @@
+import logging
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.models import GoogleAccount
+from app.internals.services.google_calendar import GoogleCalendarService
 from app.internals.services.google_oauth import (
     GoogleOAuthService,
     GoogleTokenResponse,
     GoogleUserInfo,
 )
+from app.internals.settings import settings
 
 from .exceptions import MissingRefreshTokenError
 from .utils import hash_token
+
+logger = logging.getLogger(__name__)
 
 
 async def save_google_account(
@@ -37,6 +44,25 @@ async def save_google_account(
     await session.commit()
     await session.refresh(account)
     return account
+
+
+async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -> None:
+    calendar = GoogleCalendarService(account.access_token)
+
+    if account.watch_channel_id and account.watch_resource_id:
+        try:
+            await calendar.stop_channel(account.watch_channel_id, account.watch_resource_id)
+        except httpx.HTTPError:
+            logger.warning("Could not stop old watch channel %s", account.watch_channel_id)
+
+    channel = await calendar.watch_events(str(uuid.uuid4()), webhook_url=settings.google_calendar_webhook)
+    account.watch_channel_id = channel.id
+    account.watch_resource_id = channel.resource_id
+    account.watch_expires_at = (
+        datetime.fromtimestamp(channel.expiration / 1000, UTC) if channel.expiration else None
+    )
+    await session.commit()
+    logger.info("Subscribed to calendar changes for %s (channel %s)", account.email, channel.id)
 
 
 async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
