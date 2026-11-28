@@ -2,7 +2,7 @@ import httpx
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.internals.modules.auth.exceptions import GoogleNotConnectedError, MissingRefreshTokenError
+from app.internals.modules.auth.exceptions import InvalidApiTokenError, MissingRefreshTokenError
 from app.internals.modules.events.exceptions import EventNotFoundError, InvalidEventError
 
 
@@ -27,10 +27,11 @@ async def missing_refresh_token_handler(request: Request, exc: MissingRefreshTok
     )
 
 
-async def google_not_connected_handler(request: Request, exc: GoogleNotConnectedError):
+async def invalid_api_token_handler(request: Request, exc: InvalidApiTokenError):
     return JSONResponse(
-        status_code=status.HTTP_409_CONFLICT,
-        content={"detail": "Google account not connected. Visit /auth/google/login first"},
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": "Missing or invalid token. Sign in at /auth/google/login to get one"},
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
@@ -52,6 +53,6 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.exception_handler(httpx.HTTPStatusError)(httpx_status_exception_handler)
     app.exception_handler(httpx.RequestError)(httpx_request_exception_handler)
     app.exception_handler(MissingRefreshTokenError)(missing_refresh_token_handler)
-    app.exception_handler(GoogleNotConnectedError)(google_not_connected_handler)
+    app.exception_handler(InvalidApiTokenError)(invalid_api_token_handler)
     app.exception_handler(EventNotFoundError)(event_not_found_handler)
     app.exception_handler(InvalidEventError)(invalid_event_handler)

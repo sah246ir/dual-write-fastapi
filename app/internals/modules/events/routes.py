@@ -1,8 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.internals.database import SessionDep
+from app.internals.middlewares.api_auth import require_auth
 from app.internals.middlewares.google_auth import GoogleCalendarDep
 
 from . import service
@@ -10,11 +11,17 @@ from .schema import EventCreate, EventResponse, EventUpdate
 
 router = APIRouter(
     prefix="/events",
+    tags=["events"],
+    dependencies=[Depends(require_auth)],
+)
+
+webhook_router = APIRouter(
+    prefix="/events",
     tags=["events"]
 )
 
 
-@router.post("/webhook", status_code=status.HTTP_204_NO_CONTENT)
+@webhook_router.post("/webhook", status_code=status.HTTP_204_NO_CONTENT)
 async def google_webhook():
     pass
 

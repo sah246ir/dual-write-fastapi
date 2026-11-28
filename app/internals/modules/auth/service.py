@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -10,8 +11,9 @@ from app.internals.services.google_oauth import (
     GoogleUserInfo,
 )
 
-from .exceptions import GoogleNotConnectedError, MissingRefreshTokenError
+from .exceptions import MissingRefreshTokenError
 from .schema import ConnectionStatus
+from .utils import hash_token
 
 
 async def save_google_account(
@@ -44,11 +46,20 @@ async def get_connected_account(session: AsyncSession) -> GoogleAccount | None:
     )
 
 
-async def get_access_token(session: AsyncSession) -> str:
-    account = await get_connected_account(session)
-    if account is None:
-        raise GoogleNotConnectedError
+async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
+    token = secrets.token_urlsafe(32)
+    account.api_token_hash = hash_token(token)
+    await session.commit()
+    return token
 
+
+async def get_account_by_api_token(session: AsyncSession, token: str) -> GoogleAccount | None:
+    return await session.scalar(
+        select(GoogleAccount).where(GoogleAccount.api_token_hash == hash_token(token))
+    )
+
+
+async def get_access_token(session: AsyncSession, account: GoogleAccount) -> str:
     if account.token_expires_at > datetime.now(UTC) + timedelta(minutes=1):
         return account.access_token
 

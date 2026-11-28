@@ -6,8 +6,13 @@ from fastapi.responses import RedirectResponse
 from app.internals.database import SessionDep
 from app.internals.services.google_oauth import GoogleOAuthService
 
-from .schema import ConnectionStatus
-from .service import get_connected_account, save_google_account, to_connection_status
+from .schema import ConnectionStatus, LoginResponse
+from .service import (
+    get_connected_account,
+    issue_api_token,
+    save_google_account,
+    to_connection_status,
+)
 
 router = APIRouter(
     prefix="/auth/google",
@@ -27,7 +32,7 @@ def login():
     return response
 
 
-@router.get("/callback", response_model=ConnectionStatus)
+@router.get("/callback", response_model=LoginResponse)
 async def callback(
     session: SessionDep,
     response: Response,
@@ -44,9 +49,10 @@ async def callback(
     tokens = await oauth.exchange_code(code)
     user = await oauth.get_user_info(tokens.access_token)
     account = await save_google_account(session, tokens, user)
+    api_token = await issue_api_token(session, account)
 
     response.delete_cookie(STATE_COOKIE)
-    return to_connection_status(account)
+    return LoginResponse(access_token=api_token, email=account.email)
 
 
 @router.get("/status", response_model=ConnectionStatus)

@@ -2,5 +2,5 @@ class MissingRefreshTokenError(Exception):
     pass
 
 
-class GoogleNotConnectedError(Exception):
+class InvalidApiTokenError(Exception):
     pass
