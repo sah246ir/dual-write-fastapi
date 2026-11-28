@@ -10,4 +10,4 @@ class Settings(BaseSettings):
     # Automatically reads from the .env file
     model_config = SettingsConfigDict(env_file=".env")
 
-settings = Settings()
+settings = Settings()  # pyright: ignore[reportCallIssue]  # fields are loaded from env/.env
