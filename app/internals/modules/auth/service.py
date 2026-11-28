@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.models import GoogleAccount
 from app.internals.modules.webhooks.utils import channel_token
-from app.internals.services.google_calendar import GoogleCalendarService
+from app.internals.services.google_calendar import GoogleCalendarService, GoogleWatchChannel
 from app.internals.services.google_oauth import (
     GoogleOAuthService,
     GoogleTokenResponse,
@@ -47,8 +47,8 @@ async def save_google_account(
     return account
 
 
-async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -> None:
-    calendar = GoogleCalendarService(account.access_token)
+async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -> GoogleWatchChannel:
+    calendar = GoogleCalendarService(await get_access_token(session, account))
 
     if account.watch_channel_id and account.watch_resource_id:
         try:
@@ -67,6 +67,7 @@ async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -
     )
     await session.commit()
     logger.info("Subscribed to calendar changes for %s (channel %s)", account.email, channel.id)
+    return channel
 
 
 async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
