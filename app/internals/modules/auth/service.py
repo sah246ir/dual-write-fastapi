@@ -4,13 +4,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.models import GoogleAccount
-from app.internals.services.google_oauth import GoogleTokenResponse, GoogleUserInfo
+from app.internals.services.google_oauth import (
+    GoogleOAuthService,
+    GoogleTokenResponse,
+    GoogleUserInfo,
+)
 
+from .exceptions import GoogleNotConnectedError, MissingRefreshTokenError
 from .schema import ConnectionStatus
-
-
-class MissingRefreshTokenError(Exception):
-    pass
 
 
 async def save_google_account(
@@ -41,6 +42,23 @@ async def get_connected_account(session: AsyncSession) -> GoogleAccount | None:
     return await session.scalar(
         select(GoogleAccount).order_by(GoogleAccount.updated_at.desc()).limit(1)
     )
+
+
+async def get_access_token(session: AsyncSession) -> str:
+    account = await get_connected_account(session)
+    if account is None:
+        raise GoogleNotConnectedError
+
+    if account.token_expires_at > datetime.now(UTC) + timedelta(minutes=1):
+        return account.access_token
+
+    tokens = await GoogleOAuthService().refresh_access_token(account.refresh_token)
+    account.access_token = tokens.access_token
+    account.token_expires_at = datetime.now(UTC) + timedelta(seconds=tokens.expires_in)
+    if tokens.refresh_token:
+        account.refresh_token = tokens.refresh_token
+    await session.commit()
+    return account.access_token
 
 
 def to_connection_status(account: GoogleAccount | None) -> ConnectionStatus:
