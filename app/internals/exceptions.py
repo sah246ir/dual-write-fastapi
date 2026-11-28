@@ -49,9 +49,9 @@ async def invalid_event_handler(request: Request, exc: InvalidEventError):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(httpx.HTTPStatusError, httpx_status_exception_handler)
-    app.add_exception_handler(httpx.RequestError, httpx_request_exception_handler)
-    app.add_exception_handler(MissingRefreshTokenError, missing_refresh_token_handler)
-    app.add_exception_handler(GoogleNotConnectedError, google_not_connected_handler)
-    app.add_exception_handler(EventNotFoundError, event_not_found_handler)
-    app.add_exception_handler(InvalidEventError, invalid_event_handler)
+    app.exception_handler(httpx.HTTPStatusError)(httpx_status_exception_handler)
+    app.exception_handler(httpx.RequestError)(httpx_request_exception_handler)
+    app.exception_handler(MissingRefreshTokenError)(missing_refresh_token_handler)
+    app.exception_handler(GoogleNotConnectedError)(google_not_connected_handler)
+    app.exception_handler(EventNotFoundError)(event_not_found_handler)
+    app.exception_handler(InvalidEventError)(invalid_event_handler)
