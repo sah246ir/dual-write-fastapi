@@ -1,4 +1,5 @@
 import secrets
+import uuid
 
 from fastapi import APIRouter, Cookie, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
@@ -6,6 +7,8 @@ from fastapi.responses import RedirectResponse
 from app.internals.database import SessionDep
 from app.internals.middlewares.api_auth import CurrentAccountDep
 from app.internals.services.google_oauth import GoogleOAuthService
+from app.internals.services.google_calendar import GoogleCalendarService
+from app.internals.settings import settings
 
 from .schema import ConnectionStatus, LoginResponse
 from .service import issue_api_token, save_google_account
@@ -46,7 +49,14 @@ async def callback(
     user = await oauth.get_user_info(tokens.access_token)
     account = await save_google_account(session, tokens, user)
     api_token = await issue_api_token(session, account)
-
+    
+    calendar = GoogleCalendarService(
+        tokens.access_token
+    )
+    await calendar.watch_events(
+        str(uuid.uuid4()),
+        webhook_url=settings.google_calendar_webhook
+    )
     response.delete_cookie(STATE_COOKIE)
     return LoginResponse(access_token=api_token, email=account.email)
 

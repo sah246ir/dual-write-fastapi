@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     google_client_id: str
     google_client_secret: str
     google_redirect: str
+    google_calendar_webhook: str
     debug: bool = False
 
     # Automatically reads from the .env file
