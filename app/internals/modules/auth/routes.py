@@ -1,11 +1,9 @@
 import secrets
-from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.internals.database import get_session
+from app.internals.database import SessionDep
 from app.internals.services.google_oauth import GoogleOAuthService
 
 from .schema import ConnectionStatus
@@ -20,8 +18,6 @@ STATE_COOKIE = "google_oauth_state"
 
 oauth = GoogleOAuthService()
 
-Session = Annotated[AsyncSession, Depends(get_session)]
-
 
 @router.get("/login")
 def login():
@@ -33,7 +29,7 @@ def login():
 
 @router.get("/callback", response_model=ConnectionStatus)
 async def callback(
-    session: Session,
+    session: SessionDep,
     response: Response,
     code: str | None = None,
     state: str | None = None,
@@ -54,5 +50,5 @@ async def callback(
 
 
 @router.get("/status", response_model=ConnectionStatus)
-async def connection_status(session: Session):
+async def connection_status(session: SessionDep):
     return to_connection_status(await get_connected_account(session))
