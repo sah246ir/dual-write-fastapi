@@ -1,11 +1,22 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .internals.exceptions import register_exception_handlers
+from .internals.migrations import run_migrations
 from .internals.modules.auth.routes import router as authRouter
 from .internals.modules.events.routes import router as eventsRouter
 from .internals.modules.webhooks.routes import router as webhooksRouter
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(run_migrations)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
