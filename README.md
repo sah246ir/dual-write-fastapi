@@ -14,21 +14,19 @@ A FastAPI backend that keeps events in PostgreSQL and Google Calendar in sync, i
 
 ### Prerequisites
 
-- Python 3.12 and [uv](https://docs.astral.sh/uv/)
-- PostgreSQL 14 or newer
+- Docker and Docker Compose
 - A Google account and a Google Cloud project
-- [ngrok](https://ngrok.com/) (gives Google a public HTTPS URL for change notifications)
+- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (gives Google a public HTTPS URL for change notifications)
 
-### Install and run
+### Run with Docker Compose
+
+Runs the app and its own PostgreSQL. Only Docker is needed, not Python or Postgres.
 
 ```bash
-git clone <repo-url> && cd aesora
-uv sync                                  # creates .venv and installs dependencies
-createdb aesora                          # or create the database any other way
-cp .env.example .env                     # then fill in the values (see below)
-
-ngrok http 8000                          # in a second terminal; copy the https URL into GOOGLE_CALENDAR_WEBHOOK
-uv run fastapi dev app/main.py           # or: uv run uvicorn app.main:app --port 8000
+git clone https://github.com/sah246ir/dual-write-fastapi.git && cd dual-write-fastapi
+cp .env.example .env                              # fill in the Google values (see below)
+cloudflared tunnel --url http://localhost:8000    # in a second terminal; copy the https URL into GOOGLE_CALENDAR_WEBHOOK
+docker compose up --build
 ```
 
 On startup the app:
@@ -38,19 +36,18 @@ On startup the app:
 
 Swagger UI: <http://localhost:8000/docs>
 
-### Run with Docker Compose
+- Compose overrides `DATABASE_URL` so the app connects to the `db` container. The value in `.env` is only used when running without Docker.
+- The data is kept in the `pgdata` volume across restarts. `docker compose down -v` also deletes it.
 
-Runs the app and its own PostgreSQL. Only Docker is needed, not Python or Postgres.
+### Run without Docker
+
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and PostgreSQL 14 or newer.
 
 ```bash
-cp .env.example .env                     # fill in the Google values and the ngrok URL
-ngrok http 8000                          # on the host, in a second terminal
-docker compose up --build
+uv sync                                  # creates .venv and installs dependencies
+createdb aesora                          # or create the database any other way
+uv run uvicorn app.main:app --port 8000
 ```
-
-- Compose overrides `DATABASE_URL` so the app connects to the `db` container. The value in `.env` is only used when running without Docker.
-- Migrations run when the app container starts, and the data is kept in the `pgdata` volume across restarts.
-- `docker compose down -v` also deletes the database volume.
 
 ### Environment variables
 
@@ -60,7 +57,7 @@ docker compose up --build
 | `GOOGLE_CLIENT_ID` | yes | OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | yes | OAuth client secret. Also used to sign webhook channel tokens. |
 | `GOOGLE_REDIRECT` | yes | Must match the redirect URI in Google Cloud, e.g. `http://localhost:8000/auth/google/callback` |
-| `GOOGLE_CALENDAR_WEBHOOK` | yes | Public HTTPS URL of the webhook, e.g. `https://<id>.ngrok-free.app/webhooks/google-calendar` |
+| `GOOGLE_CALENDAR_WEBHOOK` | yes | Public HTTPS URL of the webhook, e.g. `https://<random>.trycloudflare.com/webhooks/google-calendar` |
 | `SYNC_INTERVAL_MINUTES` | no (3) | Fallback poll interval for Google → DB |
 | `PUSH_INTERVAL_SECONDS` | no (15) | How often queued API changes are pushed to Google |
 | `DEBUG` | no (false) | `true` enables DEBUG logs |
@@ -76,17 +73,17 @@ All secrets are read from the environment (or `.env`, which is git-ignored). [.e
 3. **APIs & Services → OAuth consent screen**:
    - User type: External (Testing is fine).
    - Scopes: `.../auth/calendar.events` and `email`.
-   - Under **Test users**, add the Google account(s) you will sign in with.
+   - Under **Test users**, add the Google account(s) you will sign in with. Other accounts cannot sign in while the app is in Testing mode, so to test with my OAuth client, send me your email and I will add it in my Google Cloud Console.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type: **Web application**.
    - Authorized redirect URI: `http://localhost:8000/auth/google/callback` (same value as `GOOGLE_REDIRECT`).
    - Copy the client ID and secret into `.env`.
-5. Start ngrok (`ngrok http 8000`) and set `GOOGLE_CALENDAR_WEBHOOK=https://<id>.ngrok-free.app/webhooks/google-calendar`.
-   Google only delivers notifications to HTTPS URLs. Free ngrok URLs change each time ngrok restarts: when that happens, update `.env`, restart the app and sign in again. Signing in opens a new watch channel on the new URL. Until then, the 3-minute poll still picks up Google changes.
+5. Start the Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8000`) and set `GOOGLE_CALENDAR_WEBHOOK=https://<random>.trycloudflare.com/webhooks/google-calendar`.
+   Google only delivers notifications to HTTPS URLs. The tunnel URL changes each time cloudflared restarts: when that happens, update `.env`, run `docker compose up -d` and sign in again. Signing in opens a new watch channel on the new URL. Until then, the 3-minute poll still picks up Google changes.
 
 ### Signing in
 
-1. Open <http://localhost:8000/auth/google/login> in a browser and grant access.
+1. Open <http://localhost:8000/auth/google/login> in a browser and grant access. On the "Google hasn't verified this app" screen, choose **Continue**.
 2. The callback:
    - stores the OAuth tokens
    - subscribes to change notifications for your primary calendar. Google confirms the new channel with a `sync` notification, which runs the first sync and imports the calendar's existing events within seconds.
@@ -268,7 +265,7 @@ watch_channels job, hourly: renews channels that expire within 24 h
 ```
 
 - **Webhook signals, sync fetches:** Google's notification does not include the changed data. It only triggers the incremental sync, which fetches the changes using the stored `syncToken`.
-- **Polling fallback:** covers missed notifications, an ngrok URL that changed, or downtime. If the sync token has expired (`410`), a full sync runs.
+- **Polling fallback:** covers missed notifications, a tunnel URL that changed, or downtime. If the sync token has expired (`410`), a full sync runs.
 - **No duplicates:** `google_event_id` is unique and every change is looked up by it, so processing the same changes twice gives the same result.
 - **No sync loops:**
   - Changes Google echoes back carry the `etag` already stored on the row, so they are skipped.
@@ -312,6 +309,6 @@ watch_channels job, hourly: renews channels that expire within 24 h
 - **Fixed-interval retries:** 3 attempts at the push interval, with no exponential backoff, so a Google outage longer than about 45 s exhausts them. Editing the event queues it again.
 - **Stuck permanent failures:** a row whose push failed permanently keeps its `pending_operation`, so later Google changes to it are skipped until it is edited through the API again.
 - **Event endpoints are not filtered by account:** every authenticated account can see and edit all events. Pushes still go to the calendar of the account that created the event.
-- **Watch channels need a public HTTPS URL.** With ngrok's free plan the URL changes on every restart (see setup). Polling covers the gap.
+- **Watch channels need a public HTTPS URL.** The Cloudflare tunnel URL changes on every restart (see setup). Polling covers the gap.
 - **Single process:** the scheduler runs inside the API process. Row locks (`SKIP LOCKED`) make concurrent workers safe, but with several replicas each one would run every job.
 - **No automated tests** yet.
