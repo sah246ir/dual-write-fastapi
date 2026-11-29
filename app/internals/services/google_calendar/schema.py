@@ -19,6 +19,7 @@ class GoogleEventDateTime(GoogleModel):
 
 
 class GoogleEventCreate(GoogleModel):
+    id: str | None = None
     summary: str
     description: str | None = None
     location: str | None = None
