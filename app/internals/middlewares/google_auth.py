@@ -9,6 +9,7 @@ from app.internals.services.google_calendar import GoogleCalendarService
 
 
 async def require_google_auth(session: SessionDep, account: CurrentAccountDep) -> GoogleCalendarService:
+    """Return a Calendar client authorised as the current account."""
     return GoogleCalendarService(await get_access_token(session, account))
 
 

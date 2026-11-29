@@ -23,6 +23,7 @@ logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Apply migrations and start the background jobs; stop them on shutdown."""
     await asyncio.to_thread(run_migrations)
 
     register_jobs()
@@ -47,4 +48,5 @@ app.include_router(router=webhooksRouter)
 
 @app.get("/")
 def read_root():
+    """Health check."""
     return {"Hello": "World"}

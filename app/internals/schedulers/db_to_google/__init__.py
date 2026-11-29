@@ -9,6 +9,7 @@ from .main import process_pending_events
 
 
 def add_job(scheduler: AsyncIOScheduler) -> None:
+    """Schedule the outbox push every PUSH_INTERVAL_SECONDS."""
     scheduler.add_job(
         process_pending_events,
         IntervalTrigger(seconds=settings.push_interval_seconds),

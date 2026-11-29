@@ -24,12 +24,14 @@ class Recurrence(BaseModel):
 
     @model_validator(mode="after")
     def check_end(self) -> Self:
+        """Allow only one way to end a series: `until` or `count`."""
         if self.until and self.count:
             raise ValueError("Set either `until` or `count`, not both")
         return self
 
 
 def validate_timezone(value: str) -> str:
+    """Reject time zone names that are not in the IANA database."""
     try:
         ZoneInfo(value)
     except (ZoneInfoNotFoundError, ValueError):
@@ -50,6 +52,7 @@ class EventCreate(BaseModel):
 
     @model_validator(mode="after")
     def localize_and_check_times(self) -> Self:
+        """Treat naive times as the event's time zone and require end after start."""
         tz = ZoneInfo(self.timezone)
         if self.start_time.tzinfo is None:
             self.start_time = self.start_time.replace(tzinfo=tz)
@@ -72,10 +75,12 @@ class EventUpdate(BaseModel):
     @field_validator("timezone")
     @classmethod
     def check_timezone(cls, value: str | None) -> str | None:
+        """Validate the time zone only when one is sent."""
         return value if value is None else validate_timezone(value)
 
     @model_validator(mode="after")
     def check_required_not_null(self) -> Self:
+        """Required fields may be omitted but not set to null."""
         for field in ("title", "start_time", "end_time", "timezone"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"`{field}` cannot be null")
@@ -101,6 +106,7 @@ class EventResponse(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def parse_recurrence(cls, data):
+        """Turn the stored RRULE strings back into a Recurrence object."""
         from .utils import from_rrule
 
         if hasattr(data, "recurrence"):
@@ -110,6 +116,7 @@ class EventResponse(BaseModel):
 
     @model_validator(mode="after")
     def to_event_timezone(self) -> Self:
+        """Return times in the event's own time zone."""
         tz = ZoneInfo(self.timezone)
         self.start_time = self.start_time.astimezone(tz)
         self.end_time = self.end_time.astimezone(tz)

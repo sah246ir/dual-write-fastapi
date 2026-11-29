@@ -26,6 +26,7 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency that yields one database session per request."""
     async with SessionLocal() as session:
         yield session
 

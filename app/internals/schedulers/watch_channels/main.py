@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 async def renew_expiring_channels() -> None:
+    """Renew watch channels that are missing or expire within 24 hours."""
     async with SessionLocal() as session:
         account_ids = list(await session.scalars(select(GoogleAccount.id).where(needs_renewal())))
 

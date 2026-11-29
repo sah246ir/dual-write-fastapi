@@ -33,6 +33,7 @@ class GoogleOAuthService:
         self.timeout = timeout
 
     def get_authorization_url(self, state: str) -> str:
+        """Build the consent URL; offline access so Google returns a refresh token."""
         params = {
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
@@ -46,6 +47,7 @@ class GoogleOAuthService:
         return f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
 
     async def exchange_code(self, code: str) -> GoogleTokenResponse:
+        """Swap the authorization code for access and refresh tokens."""
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(
                 GOOGLE_TOKEN_URL,
@@ -61,6 +63,7 @@ class GoogleOAuthService:
         return GoogleTokenResponse.model_validate(response.json())
 
     async def refresh_access_token(self, refresh_token: str) -> GoogleTokenResponse:
+        """Get a new access token using the refresh token."""
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(
                 GOOGLE_TOKEN_URL,
@@ -75,11 +78,13 @@ class GoogleOAuthService:
         return GoogleTokenResponse.model_validate(response.json())
 
     async def revoke_token(self, token: str) -> None:
+        """Revoke a token at Google."""
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(GOOGLE_REVOKE_URL, data={"token": token})
         response.raise_for_status()
 
     async def get_user_info(self, access_token: str) -> GoogleUserInfo:
+        """Fetch the user's Google ID and email."""
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.get(
                 GOOGLE_USERINFO_URL,

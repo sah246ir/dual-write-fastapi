@@ -7,6 +7,7 @@ from .main import renew_expiring_channels
 
 
 def add_job(scheduler: AsyncIOScheduler) -> None:
+    """Check for expiring watch channels every hour."""
     scheduler.add_job(
         renew_expiring_channels,
         IntervalTrigger(hours=1),

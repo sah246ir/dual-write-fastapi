@@ -29,6 +29,7 @@ async def google_webhook(
     x_goog_resource_state: str = Header(),
     x_goog_channel_token: str | None = Header(default=None),
 ):
+    """Receive Google's change notification and run an incremental sync in the background."""
     expected_token = channel_token(x_goog_channel_id)
     if not x_goog_channel_token or not hmac.compare_digest(x_goog_channel_token, expected_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid channel token")
@@ -46,6 +47,7 @@ async def google_webhook(
 
 @router.post("/google-calendar/subscribe", response_model=SubscriptionResponse)
 async def subscribe(session: SessionDep, account: CurrentAccountDep):
+    """Start a watch channel for the account's calendar, unless a live one exists."""
     if (
         account.watch_channel_id
         and account.watch_expires_at

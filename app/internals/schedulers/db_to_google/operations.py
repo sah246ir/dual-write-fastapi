@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 def to_google_fields(event: Event) -> dict:
+    """Map an Event row to the fields Google Calendar expects."""
     tz = ZoneInfo(event.timezone)
     return {
         "summary": event.title,
@@ -32,6 +33,7 @@ def to_google_fields(event: Event) -> dict:
 
 
 def is_due():
+    """Filter for rows that still have an operation to push and attempts left."""
     return (
         Event.pending_operation.is_not(None),
         Event.remaining_attempts > 0,
@@ -40,6 +42,7 @@ def is_due():
 
 
 def is_retryable(error: Exception) -> bool:
+    """True for errors that may succeed later: 429, 5xx, network errors, expired auth."""
     if isinstance(error, httpx.HTTPStatusError):
         code = error.response.status_code
         return code == 429 or code >= 500
@@ -47,6 +50,7 @@ def is_retryable(error: Exception) -> bool:
 
 
 async def send_to_google(calendar: GoogleCalendarService, event: Event) -> None:
+    """Send the row's pending operation to Google Calendar."""
     google_event_id = event.google_event_id or event.id.hex
 
     match event.pending_operation:
@@ -79,6 +83,7 @@ async def send_to_google(calendar: GoogleCalendarService, event: Event) -> None:
 
 
 async def push_event(event_id: uuid.UUID) -> None:
+    """Lock one queued event, push it and record success or failure."""
     async with SessionLocal() as session:
         event = await session.get(Event, event_id)
         if event is None:

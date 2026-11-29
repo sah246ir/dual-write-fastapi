@@ -6,6 +6,7 @@ scheduler = AsyncIOScheduler()
 
 
 def register_jobs() -> None:
+    """Add all background jobs to the scheduler."""
     for job in (watch_channels, google_to_db, db_to_google):
         job.add_job(scheduler)
 

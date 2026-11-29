@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -> GoogleWatchChannel:
+    """Open a new watch channel, stop the old one and save the new channel."""
     calendar = GoogleCalendarService(await get_access_token(session, account))
     old_channel_id, old_resource_id = account.watch_channel_id, account.watch_resource_id
 
@@ -48,6 +49,7 @@ async def subscribe_to_calendar(session: AsyncSession, account: GoogleAccount) -
 
 
 def needs_renewal():
+    """Filter for accounts with no channel or one expiring within 24 hours."""
     return or_(
         GoogleAccount.watch_channel_id.is_(None),
         GoogleAccount.watch_expires_at.is_(None),
@@ -56,6 +58,7 @@ def needs_renewal():
 
 
 async def renew_channel(account_id: int) -> None:
+    """Lock the account and renew its channel if it is still due."""
     async with SessionLocal() as session:
         account = await session.get(GoogleAccount, account_id)
         if account is None:

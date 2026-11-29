@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 async def sync_all_accounts() -> None:
+    """Run an incremental sync for every connected account."""
     async with SessionLocal() as session:
         account_ids = list(await session.scalars(select(GoogleAccount.id)))
 

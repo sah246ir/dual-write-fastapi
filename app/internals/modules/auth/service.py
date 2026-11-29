@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 async def save_google_account(
     session: AsyncSession, tokens: GoogleTokenResponse, user: GoogleUserInfo
 ) -> GoogleAccount:
+    """Create or update the Google account with fresh OAuth tokens."""
     expires_at = datetime.now(UTC) + timedelta(seconds=tokens.expires_in)
     account = await session.scalar(select(GoogleAccount).where(GoogleAccount.google_sub == user.sub))
 
@@ -44,6 +45,7 @@ async def save_google_account(
 
 
 async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
+    """Generate a new API token for the account and store only its hash."""
     token = secrets.token_urlsafe(32)
     account.api_token_hash = hash_token(token)
     await session.commit()
@@ -51,12 +53,14 @@ async def issue_api_token(session: AsyncSession, account: GoogleAccount) -> str:
 
 
 async def get_account_by_api_token(session: AsyncSession, token: str) -> GoogleAccount | None:
+    """Look up the account that owns this API token."""
     return await session.scalar(
         select(GoogleAccount).where(GoogleAccount.api_token_hash == hash_token(token))
     )
 
 
 async def get_access_token(session: AsyncSession, account: GoogleAccount) -> str:
+    """Return a valid Google access token, refreshing it when it is about to expire."""
     if account.token_expires_at > datetime.now(UTC) + timedelta(minutes=1):
         return account.access_token
 

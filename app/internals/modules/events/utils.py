@@ -5,6 +5,7 @@ from .schema import Frequency, Recurrence
 
 
 def to_rrule(recurrence: Recurrence, timezone: str) -> list[str]:
+    """Convert a Recurrence into Google's RRULE format."""
     parts = [f"FREQ={recurrence.frequency.upper()}", f"INTERVAL={recurrence.interval}"]
     if recurrence.count:
         parts.append(f"COUNT={recurrence.count}")
@@ -15,6 +16,7 @@ def to_rrule(recurrence: Recurrence, timezone: str) -> list[str]:
 
 
 def from_rrule(rules: list[str] | None, timezone: str) -> Recurrence | None:
+    """Parse a Google RRULE into a Recurrence; returns None for unsupported rules."""
     rrule = next((r for r in rules or [] if r.startswith("RRULE:")), None)
     if rrule is None:
         return None

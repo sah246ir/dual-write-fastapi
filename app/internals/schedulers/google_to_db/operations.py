@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 def to_datetime(value: GoogleEventDateTime | None, timezone: str) -> datetime | None:
+    """Convert Google's dateTime or all-day date to an aware datetime."""
     if value is None:
         return None
     if value.date_time is not None:
@@ -46,6 +47,7 @@ class EventContext(NamedTuple):
 
 
 async def get_event_context(session: AsyncSession, google_event: GoogleEvent) -> EventContext:
+    """Decide what an incoming Google change should do to the local row."""
     if google_event.recurring_event_id:
         return EventContext(InboundOperation.skip, None)
 
@@ -67,6 +69,7 @@ async def get_event_context(session: AsyncSession, google_event: GoogleEvent) ->
 
 
 def save_google_fields(event: Event, google_event: GoogleEvent, calendar_timezone: str) -> bool:
+    """Copy Google's fields onto the row; False if start or end is missing."""
     timezone = (google_event.start and google_event.start.time_zone) or calendar_timezone
     start_time = to_datetime(google_event.start, timezone)
     end_time = to_datetime(google_event.end, timezone)
@@ -88,6 +91,7 @@ def save_google_fields(event: Event, google_event: GoogleEvent, calendar_timezon
 async def apply_google_event(
     session: AsyncSession, account_id: int, google_event: GoogleEvent, calendar_timezone: str
 ) -> None:
+    """Apply one Google change to the database."""
     operation, event = await get_event_context(session, google_event)
 
     match operation:
@@ -109,6 +113,7 @@ async def apply_google_event(
 
 
 async def sync_account(account_id: int) -> None:
+    """Fetch changes since the last sync token and apply them; full sync if the token expired."""
     async with SessionLocal() as session:
         account = await session.get(GoogleAccount, account_id)
         if account is None:

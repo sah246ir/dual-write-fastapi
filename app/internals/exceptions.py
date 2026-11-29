@@ -67,6 +67,7 @@ async def invalid_event_handler(request: Request, exc: InvalidEventError):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    """Map domain and Google errors to HTTP responses."""
     app.exception_handler(httpx.HTTPStatusError)(httpx_status_exception_handler)
     app.exception_handler(httpx.RequestError)(httpx_request_exception_handler)
     app.exception_handler(MissingRefreshTokenError)(missing_refresh_token_handler)

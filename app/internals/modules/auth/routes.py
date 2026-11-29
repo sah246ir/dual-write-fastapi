@@ -23,6 +23,7 @@ oauth = GoogleOAuthService()
 
 @router.get("/login")
 def login():
+    """Redirect to Google's consent screen with a CSRF state cookie."""
     state = secrets.token_urlsafe(32)
     response = RedirectResponse(oauth.get_authorization_url(state))
     response.set_cookie(STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax")
@@ -38,6 +39,7 @@ async def callback(
     error: str | None = None,
     saved_state: str | None = Cookie(default=None, alias=STATE_COOKIE),
 ):
+    """Finish OAuth: store tokens, subscribe to calendar changes and issue an API token."""
     if error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Google authorization failed: {error}")
     if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state):
@@ -57,6 +59,7 @@ async def callback(
 
 @router.get("/status", response_model=ConnectionStatus)
 async def connection_status(account: CurrentAccountDep):
+    """Show which Google account the API token belongs to."""
     return ConnectionStatus(
         connected=True,
         email=account.email,

@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 async def create_event(session: AsyncSession, account: GoogleAccount, data: EventCreate) -> Event:
+    """Save a new event and queue it for creation in Google."""
     event_id = uuid.uuid4()
     event = Event(
         id=event_id,
@@ -34,6 +35,7 @@ async def create_event(session: AsyncSession, account: GoogleAccount, data: Even
 
 
 async def get_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
+    """Fetch an event that is not deleted, or raise EventNotFoundError."""
     event = await session.get(Event, event_id)
     if event is None or event.deleted_at is not None:
         raise EventNotFoundError
@@ -41,6 +43,7 @@ async def get_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
 
 
 async def list_events(session: AsyncSession, limit: int, offset: int) -> list[Event]:
+    """Return one page of events that are not deleted."""
     result = await session.scalars(
         select(Event)
         .where(Event.deleted_at.is_(None))
@@ -52,6 +55,7 @@ async def list_events(session: AsyncSession, limit: int, offset: int) -> list[Ev
 
 
 async def update_event(session: AsyncSession, event_id: uuid.UUID, data: EventUpdate) -> Event:
+    """Apply the changed fields and queue an update (or create, if never pushed)."""
     event = await get_event(session, event_id)
 
     changes = data.model_dump(exclude_unset=True, exclude={"recurrence"})
@@ -81,6 +85,7 @@ async def update_event(session: AsyncSession, event_id: uuid.UUID, data: EventUp
 
 
 async def delete_event(session: AsyncSession, event_id: uuid.UUID) -> None:
+    """Mark the event deleted and queue its deletion in Google."""
     event = await get_event(session, event_id)
     event.deleted_at = datetime.now(UTC)
     event.sync_status = SyncStatus.pending

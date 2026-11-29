@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 async def process_pending_events() -> None:
+    """Push up to 50 queued events to Google, oldest change first."""
     async with SessionLocal() as session:
         event_ids = list(
             await session.scalars(
