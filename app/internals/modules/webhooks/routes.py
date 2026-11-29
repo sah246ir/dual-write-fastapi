@@ -1,4 +1,5 @@
 import hmac
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
@@ -16,8 +17,10 @@ router = APIRouter(
     tags=["webhooks"]
 )
 
+logger = logging.getLogger(__name__)
 
-@router.post("/google-calendar", status_code=status.HTTP_204_NO_CONTENT)
+
+@router.post("/google-calendar", status_code=status.HTTP_200_OK)
 async def google_webhook(
     session: SessionDep,
     background_tasks: BackgroundTasks,
@@ -31,7 +34,8 @@ async def google_webhook(
 
     account = await get_account_by_channel(session, x_goog_channel_id)
     if account is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown channel")
+        logger.info("Ignoring notification for channel %s: not an account's current channel", x_goog_channel_id)
+        return
 
     if x_goog_resource_state == "sync":
         return
