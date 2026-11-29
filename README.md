@@ -40,6 +40,20 @@ On startup the app:
 
 Swagger UI: <http://localhost:8000/docs>
 
+### Run with Docker Compose
+
+Runs the app and its own PostgreSQL. Only Docker is needed, not Python or Postgres.
+
+```bash
+cp .env.example .env                     # fill in the Google values and the ngrok URL
+ngrok http 8000                          # on the host, in a second terminal
+docker compose up --build
+```
+
+- Compose overrides `DATABASE_URL` so the app connects to the `db` container. The value in `.env` is only used when running without Docker.
+- Migrations run when the app container starts, and the data is kept in the `pgdata` volume across restarts.
+- `docker compose down -v` also deletes the database volume.
+
 ### Environment variables
 
 | Variable | Required | Description |
@@ -285,6 +299,7 @@ watch_channels job, hourly: renews channels that expire within 24 h
 - Retry mechanism for failed synchronization (outbox with attempts and error tracking)
 - Multiple Google accounts: each event is pushed to the calendar of the account that created it
 - Pagination on `GET /events`
+- Docker and Docker Compose setup
 - Conflict handling: local changes not yet pushed take priority over incoming Google changes
 
 ---
@@ -301,6 +316,6 @@ watch_channels job, hourly: renews channels that expire within 24 h
 - **Event endpoints are not filtered by account:** every authenticated account can see and edit all events. Pushes still go to the calendar of the account that created the event.
 - **Watch channels need a public HTTPS URL.** With ngrok's free plan the URL changes on every restart (see setup). Polling covers the gap.
 - **Single process:** the scheduler runs inside the API process. Row locks (`SKIP LOCKED`) make concurrent workers safe, but with several replicas each one would run every job.
-- **No automated tests or Docker setup** yet.
+- **No automated tests** yet.
 
 See [ASSUMPTIONS.md](ASSUMPTIONS.md) for the design discussion and what would change in production.
