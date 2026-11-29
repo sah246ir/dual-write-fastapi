@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, String, Text, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,12 @@ class SyncStatus(StrEnum):
     failed = "failed"
 
 
+class PendingOperation(StrEnum):
+    create = "create"
+    update = "update"
+    delete = "delete"
+
+
 class Event(Base):
     __tablename__ = "events"
 
@@ -23,6 +29,14 @@ class Event(Base):
     sync_status: Mapped[SyncStatus] = mapped_column(
         Enum(SyncStatus, name="sync_status"), default=SyncStatus.pending
     )
+    google_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("google_accounts.id", ondelete="SET NULL"), index=True
+    )
+    pending_operation: Mapped[PendingOperation | None] = mapped_column(
+        Enum(PendingOperation, name="pending_operation")
+    )
+    remaining_attempts: Mapped[int] = mapped_column(Integer, server_default="3")
+    last_error: Mapped[str | None] = mapped_column(Text)
 
     title: Mapped[str] = mapped_column(String)
     description: Mapped[str | None] = mapped_column(Text)
