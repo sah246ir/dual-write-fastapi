@@ -2,7 +2,11 @@ import httpx
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.internals.modules.auth.exceptions import InvalidApiTokenError, MissingRefreshTokenError
+from app.internals.modules.auth.exceptions import (
+    GoogleAuthExpiredError,
+    InvalidApiTokenError,
+    MissingRefreshTokenError,
+)
 from app.internals.modules.events.exceptions import EventNotFoundError, InvalidEventError
 
 
@@ -30,8 +34,21 @@ async def missing_refresh_token_handler(request: Request, exc: MissingRefreshTok
 async def invalid_api_token_handler(request: Request, exc: InvalidApiTokenError):
     return JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        content={"detail": "Missing or invalid token. Sign in at /auth/google/login to get one"},
+        content={
+            "error": "invalid_api_token",
+            "detail": "Missing or invalid token. Sign in at /auth/google/login to get one",
+        },
         headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def google_auth_expired_handler(request: Request, exc: GoogleAuthExpiredError):
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={
+            "error": "google_auth_expired",
+            "detail": "Google access expired or was revoked. Sign in again at /auth/google/login",
+        },
     )
 
 
@@ -54,5 +71,6 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.exception_handler(httpx.RequestError)(httpx_request_exception_handler)
     app.exception_handler(MissingRefreshTokenError)(missing_refresh_token_handler)
     app.exception_handler(InvalidApiTokenError)(invalid_api_token_handler)
+    app.exception_handler(GoogleAuthExpiredError)(google_auth_expired_handler)
     app.exception_handler(EventNotFoundError)(event_not_found_handler)
     app.exception_handler(InvalidEventError)(invalid_event_handler)

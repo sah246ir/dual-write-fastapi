@@ -4,3 +4,7 @@ class MissingRefreshTokenError(Exception):
 
 class InvalidApiTokenError(Exception):
     pass
+
+
+class GoogleAuthExpiredError(Exception):
+    pass

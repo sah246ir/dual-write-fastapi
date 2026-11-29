@@ -17,7 +17,7 @@ from app.internals.services.google_oauth import (
 )
 from app.internals.settings import settings
 
-from .exceptions import MissingRefreshTokenError
+from .exceptions import GoogleAuthExpiredError, MissingRefreshTokenError
 from .utils import hash_token
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,13 @@ async def get_access_token(session: AsyncSession, account: GoogleAccount) -> str
     if account.token_expires_at > datetime.now(UTC) + timedelta(minutes=1):
         return account.access_token
 
-    tokens = await GoogleOAuthService().refresh_access_token(account.refresh_token)
+    try:
+        tokens = await GoogleOAuthService().refresh_access_token(account.refresh_token)
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (400, 401) and "invalid_grant" in e.response.text:
+            logger.warning("Google refresh token for %s is expired or revoked", account.email)
+            raise GoogleAuthExpiredError from e
+        raise
     account.access_token = tokens.access_token
     account.token_expires_at = datetime.now(UTC) + timedelta(seconds=tokens.expires_in)
     if tokens.refresh_token:

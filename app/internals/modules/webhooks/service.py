@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.database import SessionLocal
 from app.internals.models import Event, GoogleAccount, SyncStatus
+from app.internals.modules.auth.exceptions import GoogleAuthExpiredError
 from app.internals.modules.auth.service import get_access_token
 from app.internals.services.google_calendar import (
     GoogleCalendarService,
@@ -80,7 +81,11 @@ async def sync_account(account_id: int) -> None:
         account = await session.get(GoogleAccount, account_id)
         if account is None:
             return
-        calendar = GoogleCalendarService(await get_access_token(session, account))
+        try:
+            calendar = GoogleCalendarService(await get_access_token(session, account))
+        except GoogleAuthExpiredError:
+            logger.warning("Skipping sync for %s: Google access expired, user must sign in again", account.email)
+            return
 
         await session.refresh(account, with_for_update=True)
         sync_token = account.sync_token
