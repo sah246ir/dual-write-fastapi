@@ -3,8 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.internals.database import SessionDep
-from app.internals.middlewares.api_auth import require_auth
-from app.internals.middlewares.google_auth import GoogleCalendarDep
+from app.internals.middlewares.api_auth import CurrentAccountDep, require_auth
 
 from . import service
 from .schema import EventCreate, EventResponse, EventUpdate
@@ -15,9 +14,10 @@ router = APIRouter(
     dependencies=[Depends(require_auth)],
 )
 
+
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
-async def create_event(data: EventCreate, session: SessionDep, calendar: GoogleCalendarDep):
-    return await service.create_event(session, calendar, data)
+async def create_event(data: EventCreate, session: SessionDep, account: CurrentAccountDep):
+    return await service.create_event(session, account, data)
 
 
 @router.get("", response_model=list[EventResponse])
@@ -35,12 +35,10 @@ async def get_event(event_id: uuid.UUID, session: SessionDep):
 
 
 @router.patch("/{event_id}", response_model=EventResponse)
-async def update_event(
-    event_id: uuid.UUID, data: EventUpdate, session: SessionDep, calendar: GoogleCalendarDep
-):
-    return await service.update_event(session, calendar, event_id, data)
+async def update_event(event_id: uuid.UUID, data: EventUpdate, session: SessionDep):
+    return await service.update_event(session, event_id, data)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_event(event_id: uuid.UUID, session: SessionDep, calendar: GoogleCalendarDep):
-    await service.delete_event(session, calendar, event_id)
+async def delete_event(event_id: uuid.UUID, session: SessionDep):
+    await service.delete_event(session, event_id)

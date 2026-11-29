@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     google_redirect: str
     google_calendar_webhook: str
     sync_interval_minutes: int = 3
+    push_interval_seconds: int = 15
     debug: bool = False
 
     # Automatically reads from the .env file
