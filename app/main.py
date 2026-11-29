@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -9,6 +10,15 @@ from .internals.modules.auth.routes import router as authRouter
 from .internals.modules.events.routes import router as eventsRouter
 from .internals.modules.webhooks.routes import router as webhooksRouter
 from .internals.schedulers import register_jobs, scheduler
+from .internals.settings import settings
+
+logging.basicConfig(
+    level=logging.DEBUG if settings.debug else logging.INFO,
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+)
+# These log every HTTP call and every job run at INFO, which buries the app's own logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
