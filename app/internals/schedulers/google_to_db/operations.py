@@ -1,5 +1,7 @@
 import logging
 from datetime import UTC, datetime, time
+from enum import StrEnum
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -31,36 +33,45 @@ def to_datetime(value: GoogleEventDateTime | None, timezone: str) -> datetime | 
     return None
 
 
-async def apply_google_event(
-    session: AsyncSession, account_id: int, google_event: GoogleEvent, calendar_timezone: str
-) -> None:
+class InboundOperation(StrEnum):
+    skip = "skip"
+    create = "create"
+    update = "update"
+    delete = "delete"
+
+
+class EventContext(NamedTuple):
+    operation: InboundOperation
+    event: Event | None
+
+
+async def get_event_context(session: AsyncSession, google_event: GoogleEvent) -> EventContext:
     if google_event.recurring_event_id:
-        return
+        return EventContext(InboundOperation.skip, None)
 
     event = await session.scalar(select(Event).where(Event.google_event_id == google_event.id))
-    if event is not None and event.pending_operation is not None:
-        return
 
+    if event is None:
+        if google_event.status == "cancelled":
+            return EventContext(InboundOperation.skip, None)
+        return EventContext(InboundOperation.create, None)
+
+    # Local changes not yet pushed win over Google's older version.
+    if event.pending_operation is not None or event.deleted_at is not None:
+        return EventContext(InboundOperation.skip, event)
     if google_event.status == "cancelled":
-        if event is not None and event.deleted_at is None:
-            event.deleted_at = datetime.now(UTC)
-            event.etag = google_event.etag
-            event.sync_status = SyncStatus.synced
-            logger.info("Deleted event %s from Google change", event.id)
-        return
+        return EventContext(InboundOperation.delete, event)
+    if event.etag == google_event.etag:
+        return EventContext(InboundOperation.skip, event)
+    return EventContext(InboundOperation.update, event)
 
-    if event is not None and (event.etag == google_event.etag or event.deleted_at is not None):
-        return
 
+def save_google_fields(event: Event, google_event: GoogleEvent, calendar_timezone: str) -> bool:
     timezone = (google_event.start and google_event.start.time_zone) or calendar_timezone
     start_time = to_datetime(google_event.start, timezone)
     end_time = to_datetime(google_event.end, timezone)
     if start_time is None or end_time is None:
-        return
-
-    if event is None:
-        event = Event(google_event_id=google_event.id, google_account_id=account_id)
-        session.add(event)
+        return False
 
     event.title = google_event.summary or "(No title)"
     event.description = google_event.description
@@ -71,7 +82,30 @@ async def apply_google_event(
     event.recurrence = google_event.recurrence
     event.etag = google_event.etag
     event.sync_status = SyncStatus.synced
-    logger.info("Saved event %s from Google change", google_event.id)
+    return True
+
+
+async def apply_google_event(
+    session: AsyncSession, account_id: int, google_event: GoogleEvent, calendar_timezone: str
+) -> None:
+    operation, event = await get_event_context(session, google_event)
+
+    match operation:
+        case InboundOperation.skip:
+            return
+        case InboundOperation.delete:
+            event.deleted_at = datetime.now(UTC)
+            event.etag = google_event.etag
+            event.sync_status = SyncStatus.synced
+            logger.info("Deleted event %s from Google change", event.id)
+        case InboundOperation.create:
+            event = Event(google_event_id=google_event.id, google_account_id=account_id)
+            if save_google_fields(event, google_event, calendar_timezone):
+                session.add(event)
+                logger.info("Created event from Google event %s", google_event.id)
+        case InboundOperation.update:
+            if save_google_fields(event, google_event, calendar_timezone):
+                logger.info("Updated event %s from Google change", event.id)
 
 
 async def sync_account(account_id: int) -> None:
