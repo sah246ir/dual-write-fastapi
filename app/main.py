@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,12 +9,26 @@ from .internals.migrations import run_migrations
 from .internals.modules.auth.routes import router as authRouter
 from .internals.modules.events.routes import router as eventsRouter
 from .internals.modules.webhooks.routes import router as webhooksRouter
+from .internals.modules.webhooks.service import renew_expiring_channels
+from .internals.scheduler import scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await asyncio.to_thread(run_migrations)
+
+    scheduler.add_job(
+        renew_expiring_channels,
+        "interval",
+        hours=1,
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        id="renew_expiring_channels",
+        replace_existing=True,
+    )
+    scheduler.start()
     yield
+    scheduler.shutdown(wait=False)
 
 
 app = FastAPI(lifespan=lifespan)

@@ -1,15 +1,15 @@
 import logging
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.database import SessionLocal
 from app.internals.models import Event, GoogleAccount, SyncStatus
 from app.internals.modules.auth.exceptions import GoogleAuthExpiredError
-from app.internals.modules.auth.service import get_access_token
+from app.internals.modules.auth.service import get_access_token, subscribe_to_calendar
 from app.internals.services.google_calendar import (
     GoogleCalendarService,
     GoogleEvent,
@@ -113,3 +113,43 @@ async def sync_account(account_id: int) -> None:
 
         await session.commit()
         logger.info("Synced Google Calendar changes for %s", account.email)
+
+
+def needs_renewal():
+    return or_(
+        GoogleAccount.watch_channel_id.is_(None),
+        GoogleAccount.watch_expires_at.is_(None),
+        GoogleAccount.watch_expires_at < datetime.now(UTC) + timedelta(hours=24),
+    )
+
+
+async def renew_channel(account_id: int) -> None:
+    async with SessionLocal() as session:
+        account = await session.get(GoogleAccount, account_id)
+        if account is None:
+            return
+        await get_access_token(session, account)
+
+        account = await session.scalar(
+            select(GoogleAccount)
+            .where(GoogleAccount.id == account_id, needs_renewal())
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        if account is None:
+            return
+        await subscribe_to_calendar(session, account)
+
+
+async def renew_expiring_channels() -> None:
+    async with SessionLocal() as session:
+        account_ids = list(await session.scalars(select(GoogleAccount.id).where(needs_renewal())))
+
+    logger.info("Channel renewal: %d account(s) due", len(account_ids))
+    for account_id in account_ids:
+        try:
+            await renew_channel(account_id)
+        except GoogleAuthExpiredError:
+            logger.warning("Skipping channel renewal for account %s: Google access expired", account_id)
+        except Exception:
+            logger.exception("Channel renewal failed for account %s", account_id)
