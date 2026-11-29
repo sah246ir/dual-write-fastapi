@@ -6,10 +6,11 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
 from app.internals.database import SessionDep
 from app.internals.middlewares.api_auth import CurrentAccountDep
-from app.internals.modules.auth.service import subscribe_to_calendar
+from app.internals.schedulers.google_to_db.operations import sync_account
+from app.internals.schedulers.watch_channels.operations import subscribe_to_calendar
 
 from .schema import SubscriptionResponse
-from .service import get_account_by_channel, sync_account
+from .service import get_account_by_channel
 from .utils import channel_token
 
 router = APIRouter(

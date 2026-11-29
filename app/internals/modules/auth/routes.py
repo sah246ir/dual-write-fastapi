@@ -6,9 +6,10 @@ from fastapi.responses import RedirectResponse
 from app.internals.database import SessionDep
 from app.internals.middlewares.api_auth import CurrentAccountDep
 from app.internals.services.google_oauth import GoogleOAuthService
+from app.internals.schedulers.watch_channels.operations import subscribe_to_calendar
 
 from .schema import ConnectionStatus, LoginResponse
-from .service import issue_api_token, save_google_account, subscribe_to_calendar
+from .service import issue_api_token, save_google_account
 
 router = APIRouter(
     prefix="/auth/google",
