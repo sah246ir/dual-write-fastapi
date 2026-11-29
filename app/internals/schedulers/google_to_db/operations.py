@@ -150,3 +150,11 @@ async def sync_account(account_id: int) -> None:
 
         await session.commit()
         logger.info("Synced Google Calendar changes for %s", account.email)
+
+
+async def sync_account_safely(account_id: int) -> None:
+    """Run sync_account for background callers, logging failures instead of raising them."""
+    try:
+        await sync_account(account_id)
+    except Exception:
+        logger.exception("Sync failed for account %s", account_id)

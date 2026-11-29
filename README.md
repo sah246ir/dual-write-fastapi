@@ -260,7 +260,7 @@ db_to_google job, every PUSH_INTERVAL_SECONDS (15 s)
 ```
 Google Calendar change
    └─ Google POSTs to /webhooks/google-calendar  (channel token verified with HMAC)
-   └─ background task: sync_account()
+   └─ background task: sync_account(), failures logged
          └─ events.list(syncToken=…, showDeleted=true) → only what changed since last time
          └─ for each change: create / update / soft-delete / skip
          └─ store the new syncToken
@@ -289,7 +289,7 @@ watch_channels job, hourly: renews channels that expire within 24 h
 ### Error handling and logging
 
 - Google API failures never fail the user's request. The change stays queued and is retried, and its state is visible through `sync_status`.
-- Each job handles errors per account or per event, so one bad row or one revoked account does not stop the others.
+- Each job, and the sync started by the webhook, handles errors per account or per event, so one bad row or one revoked account does not stop the others. A failed webhook sync is logged and the next notification or poll retries it.
 - Logs go to stdout in the format `time level logger: message`. They cover queued changes, pushes, syncs, retries, permanent failures and channel renewals.
 
 ---

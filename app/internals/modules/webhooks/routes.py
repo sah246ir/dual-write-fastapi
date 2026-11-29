@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 
 from app.internals.database import SessionDep
 from app.internals.middlewares.api_auth import CurrentAccountDep
-from app.internals.schedulers.google_to_db.operations import sync_account
+from app.internals.schedulers.google_to_db.operations import sync_account_safely
 from app.internals.schedulers.watch_channels.operations import subscribe_to_calendar
 
 from .schema import SubscriptionResponse
@@ -42,7 +42,7 @@ async def google_webhook(
     if x_goog_resource_state == "sync":
         return
 
-    background_tasks.add_task(sync_account, account.id)
+    background_tasks.add_task(sync_account_safely, account.id)
 
 
 @router.post("/google-calendar/subscribe", response_model=SubscriptionResponse)
