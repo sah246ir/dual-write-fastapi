@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     google_client_secret: str
     google_redirect: str
     google_calendar_webhook: str
+    sync_interval_minutes: int = 3
     debug: bool = False
 
     # Automatically reads from the .env file

@@ -9,8 +9,9 @@ from .internals.migrations import run_migrations
 from .internals.modules.auth.routes import router as authRouter
 from .internals.modules.events.routes import router as eventsRouter
 from .internals.modules.webhooks.routes import router as webhooksRouter
-from .internals.modules.webhooks.service import renew_expiring_channels
+from .internals.modules.webhooks.service import renew_expiring_channels, sync_all_accounts
 from .internals.scheduler import scheduler
+from .internals.settings import settings
 
 
 @asynccontextmanager
@@ -24,6 +25,15 @@ async def lifespan(app: FastAPI):
         next_run_time=datetime.now(UTC),
         max_instances=1,
         id="renew_expiring_channels",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        sync_all_accounts,
+        "interval",
+        minutes=settings.sync_interval_minutes,
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        id="sync_all_accounts",
         replace_existing=True,
     )
     scheduler.start()

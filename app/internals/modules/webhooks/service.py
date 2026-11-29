@@ -153,3 +153,14 @@ async def renew_expiring_channels() -> None:
             logger.warning("Skipping channel renewal for account %s: Google access expired", account_id)
         except Exception:
             logger.exception("Channel renewal failed for account %s", account_id)
+
+
+async def sync_all_accounts() -> None:
+    async with SessionLocal() as session:
+        account_ids = list(await session.scalars(select(GoogleAccount.id)))
+
+    for account_id in account_ids:
+        try:
+            await sync_account(account_id)
+        except Exception:
+            logger.exception("Scheduled sync failed for account %s", account_id)
