@@ -91,7 +91,7 @@ All secrets are read from the environment (or `.env`, which is git-ignored). [.e
 1. Open <http://localhost:8000/auth/google/login> in a browser and grant access.
 2. The callback:
    - stores the OAuth tokens
-   - subscribes to change notifications for your primary calendar
+   - subscribes to change notifications for your primary calendar. Google confirms the new channel with a `sync` notification, which runs the first sync and imports the calendar's existing events within seconds.
    - returns an **API token**:
 
    ```json
@@ -258,7 +258,7 @@ db_to_google job, every PUSH_INTERVAL_SECONDS (15 s)
 ### Google → Postgres (push notifications + incremental sync)
 
 ```
-Google Calendar change
+Google Calendar change (or the initial "sync" notification when a channel opens)
    └─ Google POSTs to /webhooks/google-calendar  (channel token verified with HMAC)
    └─ background task: sync_account(), failures logged
          └─ events.list(syncToken=…, showDeleted=true) → only what changed since last time

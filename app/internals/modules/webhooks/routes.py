@@ -26,10 +26,9 @@ async def google_webhook(
     session: SessionDep,
     background_tasks: BackgroundTasks,
     x_goog_channel_id: str = Header(),
-    x_goog_resource_state: str = Header(),
     x_goog_channel_token: str | None = Header(default=None),
 ):
-    """Receive Google's change notification and run an incremental sync in the background."""
+    """Receive any Google notification for the channel and run an incremental sync in the background."""
     expected_token = channel_token(x_goog_channel_id)
     if not x_goog_channel_token or not hmac.compare_digest(x_goog_channel_token, expected_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid channel token")
@@ -39,9 +38,8 @@ async def google_webhook(
         logger.info("Ignoring notification for channel %s: not an account's current channel", x_goog_channel_id)
         return
 
-    if x_goog_resource_state == "sync":
-        return
-
+    # Includes the initial "sync" notification Google sends when a channel opens,
+    # so a newly connected calendar is imported right away.
     background_tasks.add_task(sync_account_safely, account.id)
 
 
