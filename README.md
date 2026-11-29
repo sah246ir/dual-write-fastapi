@@ -307,7 +307,32 @@ In production, an external queue with workers and retry backoff (e.g. Celery wit
 
 ---
 
-## 8. Known limitations and assumptions
+## 8. Test results
+
+All acceptance scenarios from the assignment were tested by hand, with Docker Compose, a real Google Calendar and the webhook through a Cloudflare tunnel.
+
+| Scenario | Result |
+|---|---|
+| Create an event through the API | Pass, in Google within about 15 s |
+| Create a recurring event | Pass, shown as a real series in Google (e.g. "Daily, 5 times") |
+| Update an event through the API | Pass |
+| Delete an event through the API | Pass, for single events and whole series |
+| Create an event in Google Calendar | Pass, in Postgres within about 7 s |
+| Update an event in Google Calendar | Pass, within about 3 s |
+| Delete an event in Google Calendar | Pass, within about 5 s |
+| Modify a recurring series | Pass, in both directions |
+| Process the same sync data multiple times | Pass, no duplicate records |
+| Google Calendar API failure | Pass, the API keeps working and the push is retried |
+| Start with an empty database | Pass, the schema is created by migrations |
+| Modify an ORM model | Pass, autogenerate detects the change |
+| Apply a new migration | Pass, existing data is kept |
+| Restart the application | Pass, events and sync keep working |
+
+Two issues found during testing were fixed: a failed webhook sync is now logged instead of raising, and Google's first `sync` notification now imports a newly connected calendar right away.
+
+---
+
+## 9. Known limitations and assumptions
 
 - **Primary calendar only.** Each account syncs its `primary` calendar.
 - **No single-occurrence edits:** individual occurrences of a series (bonus feature) are not supported. Changes to a single occurrence made in Google (instances with a `recurringEventId`) are ignored, and the API edits or deletes whole series only.
@@ -319,4 +344,4 @@ In production, an external queue with workers and retry backoff (e.g. Celery wit
 - **Event endpoints are not filtered by account:** every authenticated account can see and edit all events. Pushes still go to the calendar of the account that created the event.
 - **Watch channels need a public HTTPS URL.** The Cloudflare tunnel URL changes on every restart (see setup). Polling covers the gap.
 - **Single process:** the scheduler runs inside the API process. Row locks (`SKIP LOCKED`) make concurrent workers safe, but with several replicas each one would run every job.
-- **No automated tests** yet.
+- **No automated tests** yet. The acceptance scenarios were tested by hand (see [Test results](#8-test-results)).
