@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "apscheduler>=3.10,<4",
     "asyncpg>=0.32.0",
     "dotenv>=0.9.9",
     "fastapi[latest,standard]>=0.165.0",
