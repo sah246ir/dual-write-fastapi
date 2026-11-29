@@ -6,7 +6,7 @@ import httpx
 from sqlalchemy import or_, select
 
 from app.internals.database import SessionLocal
-from app.internals.models import Event, GoogleAccount, SyncStatus
+from app.internals.models import Event, GoogleAccount, PendingOperation, SyncStatus
 from app.internals.modules.auth.exceptions import GoogleAuthExpiredError
 from app.internals.modules.auth.service import get_access_token
 from app.internals.services.google_calendar import (
@@ -49,29 +49,30 @@ def is_retryable(error: Exception) -> bool:
 async def send_to_google(calendar: GoogleCalendarService, event: Event) -> None:
     google_event_id = event.google_event_id or event.id.hex
 
-    if event.deleted_at is not None:
-        try:
-            await calendar.delete_event(google_event_id)
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code not in (404, 410):
-                raise
-        return
-
-    if event.etag is None:
-        try:
-            google_event = await calendar.create_event(
-                GoogleEventCreate(id=google_event_id, **to_google_fields(event))
-            )
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code != 409:
-                raise
+    match event.pending_operation:
+        case PendingOperation.delete:
+            try:
+                await calendar.delete_event(google_event_id)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code not in (404, 410):
+                    raise
+            return
+        case PendingOperation.create:
+            try:
+                google_event = await calendar.create_event(
+                    GoogleEventCreate(id=google_event_id, **to_google_fields(event))
+                )
+            except httpx.HTTPStatusError as e:
+                # Already created by an earlier attempt whose response was lost.
+                if e.response.status_code != 409:
+                    raise
+                google_event = await calendar.update_event(
+                    google_event_id, GoogleEventUpdate(**to_google_fields(event))
+                )
+        case PendingOperation.update:
             google_event = await calendar.update_event(
                 google_event_id, GoogleEventUpdate(**to_google_fields(event))
             )
-    else:
-        google_event = await calendar.update_event(
-            google_event_id, GoogleEventUpdate(**to_google_fields(event))
-        )
 
     event.google_event_id = google_event.id
     event.etag = google_event.etag

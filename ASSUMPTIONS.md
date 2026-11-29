@@ -39,10 +39,10 @@ The route stores the change durably, and a background worker delivers it to Goog
 
 - **Schedule:** runs every `PUSH_INTERVAL_SECONDS` (default 15) and at startup, with one instance at a time.
 - **Picking rows:** selects rows with a `pending_operation` that are `pending`, or `failed` with `remaining_attempts > 0`, and locks each one with `SELECT ... FOR UPDATE SKIP LOCKED`, so several workers never push the same row.
-- **Choosing the operation:** decided from the row's **current** state, not from what was queued. If an update or delete happens while a push is in flight, the next run still sends the right thing.
-  - `deleted_at` set → delete in Google (404/410 counts as success)
-  - never pushed (no `etag`) → create
-  - otherwise → update
+- **Choosing the operation:** taken from the row's `pending_operation`.
+  - `delete` → delete in Google (404/410 counts as success)
+  - `create` → create, falling back to an update on 409
+  - `update` → update
 - **On success:** `synced`. `google_event_id` and `etag` stored, and the queue fields cleared.
 - **On a temporary failure** (5xx, 429, network error, expired Google access): `failed`, `remaining_attempts - 1` and `last_error` stored. The row is retried on the next run, every `PUSH_INTERVAL_SECONDS`, until it succeeds or runs out of attempts.
 - **On a permanent failure** (any other 4xx, or no attempts left): `failed` with `remaining_attempts = 0`, so it stops retrying. Editing the event through the API queues it again.
