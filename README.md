@@ -8,8 +8,6 @@ A FastAPI backend that keeps events in PostgreSQL and Google Calendar in sync, i
 
 **Stack:** Python 3.12, FastAPI, PostgreSQL, SQLAlchemy 2 (async, asyncpg), Alembic, Pydantic v2, APScheduler, httpx, Google Calendar API v3, OAuth 2.0.
 
-Design reasoning, including the approaches that were tried and dropped, is in [ASSUMPTIONS.md](ASSUMPTIONS.md).
-
 ---
 
 ## 1. Setup
@@ -317,5 +315,3 @@ watch_channels job, hourly: renews channels that expire within 24 h
 - **Watch channels need a public HTTPS URL.** With ngrok's free plan the URL changes on every restart (see setup). Polling covers the gap.
 - **Single process:** the scheduler runs inside the API process. Row locks (`SKIP LOCKED`) make concurrent workers safe, but with several replicas each one would run every job.
 - **No automated tests** yet.
-
-See [ASSUMPTIONS.md](ASSUMPTIONS.md) for the design discussion and what would change in production.
