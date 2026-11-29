@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.internals.models import Event, SyncStatus
@@ -34,42 +35,6 @@ def to_google_fields(event: Event) -> dict:
     }
 
 
-async def push_to_google(calendar: GoogleCalendarService, event: Event) -> None:
-    try:
-        if event.deleted_at:
-            if event.google_event_id:
-                try:
-                    await calendar.delete_event(event.google_event_id)
-                except httpx.HTTPStatusError as e:
-                    if e.response.status_code not in (404, 410):
-                        raise
-        elif event.google_event_id:
-            google_event = await calendar.update_event(
-                event.google_event_id, GoogleEventUpdate(**to_google_fields(event))
-            )
-            event.etag = google_event.etag
-        else:
-            google_event = await calendar.create_event(GoogleEventCreate(**to_google_fields(event)))
-            event.google_event_id = google_event.id
-            event.etag = google_event.etag
-        event.sync_status = SyncStatus.synced
-        logger.info("Synced event %s to Google Calendar", event.id)
-    except httpx.HTTPError:
-        event.sync_status = SyncStatus.failed
-        logger.exception("Failed to sync event %s to Google Calendar", event.id)
-
-
-async def save_and_push(session: AsyncSession, calendar: GoogleCalendarService, event: Event) -> Event:
-    event.sync_status = SyncStatus.pending
-    await session.commit()
-    await session.refresh(event)
-
-    await push_to_google(calendar, event)
-    await session.commit()
-    await session.refresh(event)
-    return event
-
-
 async def create_event(
     session: AsyncSession, calendar: GoogleCalendarService, data: EventCreate
 ) -> Event:
@@ -77,8 +42,27 @@ async def create_event(
         **data.model_dump(exclude={"recurrence"}),
         recurrence=to_rrule(data.recurrence, data.timezone) if data.recurrence else None,
     )
+    await session.commit()
+
+    google_event = await calendar.create_event(GoogleEventCreate(**to_google_fields(event)))
+    event.google_event_id = google_event.id
+    event.etag = google_event.etag
+    event.sync_status = SyncStatus.synced
+
     session.add(event)
-    return await save_and_push(session, calendar, event)
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        existing = await session.scalar(select(Event).where(Event.google_event_id == google_event.id))
+        if existing is None:
+            raise
+        logger.info("Event %s was already saved by sync", google_event.id)
+        return existing
+
+    await session.refresh(event)
+    logger.info("Created event %s (Google %s)", event.id, event.google_event_id)
+    return event
 
 
 async def get_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
@@ -103,6 +87,7 @@ async def update_event(
     session: AsyncSession, calendar: GoogleCalendarService, event_id: uuid.UUID, data: EventUpdate
 ) -> Event:
     event = await get_event(session, event_id)
+    await session.commit()
 
     changes = data.model_dump(exclude_unset=True, exclude={"recurrence"})
     if "recurrence" in data.model_fields_set:
@@ -119,12 +104,36 @@ async def update_event(
     if event.end_time <= event.start_time:
         raise InvalidEventError("`end_time` must be after `start_time`")
 
-    return await save_and_push(session, calendar, event)
+    if event.google_event_id:
+        google_event = await calendar.update_event(
+            event.google_event_id, GoogleEventUpdate(**to_google_fields(event))
+        )
+    else:
+        google_event = await calendar.create_event(GoogleEventCreate(**to_google_fields(event)))
+        event.google_event_id = google_event.id
+    event.etag = google_event.etag
+    event.sync_status = SyncStatus.synced
+
+    await session.commit()
+    await session.refresh(event)
+    logger.info("Updated event %s (Google %s)", event.id, event.google_event_id)
+    return event
 
 
 async def delete_event(
     session: AsyncSession, calendar: GoogleCalendarService, event_id: uuid.UUID
 ) -> None:
     event = await get_event(session, event_id)
+    await session.commit()
+
+    if event.google_event_id:
+        try:
+            await calendar.delete_event(event.google_event_id)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code not in (404, 410):
+                raise
+
     event.deleted_at = datetime.now(UTC)
-    await save_and_push(session, calendar, event)
+    event.sync_status = SyncStatus.synced
+    await session.commit()
+    logger.info("Deleted event %s (Google %s)", event.id, event.google_event_id)
