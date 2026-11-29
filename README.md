@@ -289,7 +289,15 @@ watch_channels job, hourly: renews channels that expire within 24 h
 
 ---
 
-## 6. Bonus features included
+## 6. Background jobs and an external queue
+
+Right now, the push to Google and the scheduled syncs run with APScheduler, and webhook-triggered syncs run as FastAPI background tasks, all inside the API process. This was kept simple on purpose for the assignment.
+
+In production, an external queue with workers and retry backoff (e.g. Celery with Redis, RabbitMQ or SQS) would make more sense, and the sync would be architected around it: each create, update or delete enqueues a job, each webhook enqueues a sync job, and failed jobs are retried with exponential backoff instead of a fixed 15 s interval.
+
+---
+
+## 7. Bonus features included
 
 - Retry mechanism for failed synchronization (outbox with attempts and error tracking)
 - Multiple Google accounts: each event is pushed to the calendar of the account that created it
@@ -299,7 +307,7 @@ watch_channels job, hourly: renews channels that expire within 24 h
 
 ---
 
-## 7. Known limitations and assumptions
+## 8. Known limitations and assumptions
 
 - **Primary calendar only.** Each account syncs its `primary` calendar.
 - **No single-occurrence edits:** individual occurrences of a series (bonus feature) are not supported. Changes to a single occurrence made in Google (instances with a `recurringEventId`) are ignored, and the API edits or deletes whole series only.
